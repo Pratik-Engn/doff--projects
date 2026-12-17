@@ -68,6 +68,7 @@ html,body{height:100%;background:var(--dark);color:var(--tx);font-family:"gg san
  </div>
 </div>
 <div id="ov"><div id="card"></div></div>
+<div id="ytw" style="position:fixed;left:-400px;top:0;width:200px;height:200px;overflow:hidden"><div id="ytp"></div></div>
 <canvas id="snow"></canvas>
 <script>
 /* ============ EDIT THIS PART ============ */
@@ -88,7 +89,8 @@ const ENDING = {title:"And the year goes on", note:"Thank you for every single d
    Message = [who, text, time, memory?]   who: "u" = unknown, "m" = Manya
    Add a 4th item {title, date, note} to make a message a memory moment.
    Song: put alfaaz.mp3 in a "songs" folder next to this file. */
-const SONG = {src:"songs/alfaaz.mp3", title:"Alfaaz"};
+const SONG = {src:"", youtube:"05LodJswL6s", title:"Our song"};
+/* The song comes from the YouTube video above. If you get an mp3 later, put its path in src (e.g. "songs/ourSong.mp3") and the page will use it instead; that is more reliable. */
 const SONG_SECONDS = 170; /* length of your song: 2:50 */
 const INTRO_SECONDS = 45; /* slides end at 0:45; the chat fades in and is fully there by 0:47 */
 const CHAT_SECONDS = SONG_SECONDS - INTRO_SECONDS - 14; /* chat part; the rest is room for fades and the ending card */
@@ -149,7 +151,18 @@ for(let i=0;i<150;i++)fl.push({x:Math.random()*innerWidth,y:Math.random()*innerH
  requestAnimationFrame(draw)})();
 
 /* music */
-const au=new Audio();au.loop=true;au.volume=0;let cur='';
+const ytq=[];let yt=null,ytReady=false,ytVol=0;
+window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('ytp',{width:200,height:200,videoId:SONG.youtube,playerVars:{playsinline:1,controls:0,rel:0,disablekb:1},events:{onReady:()=>{ytReady=true;yt.setVolume(Math.round(ytVol));ytq.splice(0).forEach(f=>f())},onStateChange:e=>{if(e.data===0){yt.seekTo(0);yt.playVideo()}}}})};
+const ytShim={
+  set volume(v){ytVol=v*100;if(ytReady)yt.setVolume(Math.round(ytVol))},
+  get volume(){return ytVol/100},
+  pause(){if(ytReady)yt.pauseVideo()},
+  play(){return new Promise((res,rej)=>{const run=()=>{yt.setVolume(Math.round(ytVol));yt.playVideo();let n=0;const i=setInterval(()=>{if(yt.getPlayerState()===1){clearInterval(i);res()}else if(++n>25){clearInterval(i);rej(new Error('blocked'))}},100)};ytReady?run():ytq.push(run)})}
+};
+const au=SONG.src?new Audio():ytShim;
+if(SONG.src)au.loop=true;
+au.volume=0;let cur='';
+if(!SONG.src){const t=document.createElement('script');t.src='https://www.youtube.com/iframe_api';document.head.appendChild(t)}
 function fade(v){return new Promise(r=>{const i=setInterval(()=>{au.volume=Math.max(0,Math.min(1,au.volume+(v>au.volume?.04:-.04)));if(Math.abs(au.volume-v)<.05){au.volume=v;clearInterval(i);r()}},60)})}
 async function song(s){
   if(!s||!s.src||s.src===cur)return;cur=s.src;
@@ -252,8 +265,8 @@ $('#pz').onclick=()=>{paused=!paused;$('#pz').textContent=paused?'▶':'❚❚';
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();$('#pz').click()}});
 let started=false;
 function go(){if(started)return;started=true;play()}
-function startAudio(){cur=SONG.src;au.src=SONG.src;au.volume=MEMORY_ONLY?0:.6;np.textContent='♪ '+SONG.title;return au.play()}
-$('#begin').onclick=()=>{startAudio().catch(()=>{np.textContent=''});go()};
+function startAudio(){cur=SONG.src||SONG.youtube;if(SONG.src)au.src=SONG.src;au.volume=MEMORY_ONLY?0:.6;np.textContent='♪ '+SONG.title;return au.play()}
+$('#begin').onclick=()=>{startAudio().then(go).catch(()=>{np.textContent='';go()})};
 startAudio().then(go).catch(()=>{np.textContent=''}); /* tries to start the moment the page loads; browsers often need one tap first */
 </script>
 </body></html>
