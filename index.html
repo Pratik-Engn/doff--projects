@@ -68,7 +68,8 @@ html,body{height:100%;background:var(--dark);color:var(--tx);font-family:"gg san
  </div>
 </div>
 <div id="ov"><div id="card"></div></div>
-<div id="ytw" style="position:fixed;left:-400px;top:0;width:200px;height:200px;overflow:hidden"><div id="ytp"></div></div>
+<div id="err" style="position:fixed;left:0;right:0;bottom:12px;text-align:center;font-size:13px;color:#b6b9c9;z-index:20"></div>
+<div id="ytw" style="position:fixed;right:0;bottom:0;width:200px;height:200px;opacity:.01;pointer-events:none;z-index:-1"><div id="ytp"></div></div>
 <canvas id="snow"></canvas>
 <script>
 /* ============ EDIT THIS PART ============ */
@@ -151,13 +152,13 @@ for(let i=0;i<150;i++)fl.push({x:Math.random()*innerWidth,y:Math.random()*innerH
  requestAnimationFrame(draw)})();
 
 /* music */
-const ytq=[];let yt=null,ytReady=false,ytVol=0;
-window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('ytp',{width:200,height:200,videoId:SONG.youtube,playerVars:{playsinline:1,controls:0,rel:0,disablekb:1},events:{onReady:()=>{ytReady=true;yt.setVolume(Math.round(ytVol));ytq.splice(0).forEach(f=>f())},onStateChange:e=>{if(e.data===0){yt.seekTo(0);yt.playVideo()}}}})};
+const ytq=[];let yt=null,ytReady=false,ytVol=0,ytErr=false;
+window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('ytp',{width:200,height:200,videoId:SONG.youtube,playerVars:{playsinline:1,controls:0,rel:0,disablekb:1},events:{onReady:()=>{ytReady=true;yt.setVolume(Math.round(ytVol));ytq.splice(0).forEach(f=>f())},onStateChange:e=>{if(e.data===0){yt.seekTo(0);yt.playVideo()}},onError:e=>{ytErr=true;$('#err').textContent='The song could not be played here (code '+e.data+').'}}})};
 const ytShim={
   set volume(v){ytVol=v*100;if(ytReady)yt.setVolume(Math.round(ytVol))},
   get volume(){return ytVol/100},
   pause(){if(ytReady)yt.pauseVideo()},
-  play(){return new Promise((res,rej)=>{const run=()=>{yt.setVolume(Math.round(ytVol));yt.playVideo();let n=0;const i=setInterval(()=>{if(yt.getPlayerState()===1){clearInterval(i);res()}else if(++n>25){clearInterval(i);rej(new Error('blocked'))}},100)};ytReady?run():ytq.push(run)})}
+  play(){return new Promise((res,rej)=>{const run=()=>{yt.setVolume(Math.round(ytVol));yt.playVideo();let n=0;const i=setInterval(()=>{if(yt.getPlayerState()===1){clearInterval(i);res()}else if(++n>60){clearInterval(i);rej(new Error('blocked'))}},100)};ytReady?run():ytq.push(run)})}
 };
 const au=SONG.src?new Audio():ytShim;
 if(SONG.src)au.loop=true;
@@ -212,17 +213,32 @@ function tick(){
   for(const d of dvs){if(d.offsetTop<=y)c=d;else break}
   if(c&&$('#mo').textContent!==c.dataset.m)$('#mo').textContent=c.dataset.m;
 }
+/* Fast-then-slow scroll: quick pick-up, long fast cruise (chat, chat, chat...),
+   then a long smooth slow-down so the memory moment arrives gently.
+   A = share of the trip spent speeding up, D = share spent slowing down. */
 function glide(dest,dur){
   return new Promise(res=>{
     const a=msgs.scrollTop,d=dest-a;
     if(Math.abs(d)<2){tick();res();return}
-    let prev=null,el=0;
+    const A=.10, D=.45, V=1/(1-A/2-D/2);
+    const ease=p=>{
+      if(p<A) return V*p*p/(2*A);
+      if(p<1-D) return V*(A/2+(p-A));
+      const q=1-p; return 1-V*q*q/(2*D);
+    };
+    let prev=null,el=0,lastY=a;
     function step(ts){
-      if(prev===null)prev=ts;const dt=ts-prev;prev=ts;if(!paused)el+=dt;
+      if(prev===null)prev=ts;
+      const dt=ts-prev;prev=ts;
+      if(!paused)el+=dt;
       const p=Math.min(1,el/dur);
-      const e=p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
-      msgs.scrollTop=a+d*e;tick();
-      if(p<1)requestAnimationFrame(step);else res();
+      const y=a+d*ease(p);
+      msgs.scrollTop=y;tick();
+      /* slight motion blur while rushing past, so the chats feel fast */
+      const sp=dt>0?Math.abs(y-lastY)/dt:0;lastY=y;
+      msgs.style.filter=p<1?`blur(${Math.min(2.5,sp*3).toFixed(2)}px)`:'none';
+      if(p<1)requestAnimationFrame(step);
+      else{msgs.style.filter='none';res()}
     }
     requestAnimationFrame(step);
   });
@@ -268,5 +284,6 @@ function go(){if(started)return;started=true;play()}
 function startAudio(){cur=SONG.src||SONG.youtube;if(SONG.src)au.src=SONG.src;au.volume=MEMORY_ONLY?0:.6;np.textContent='♪ '+SONG.title;return au.play()}
 $('#begin').onclick=()=>{startAudio().then(go).catch(()=>{np.textContent='';go()})};
 startAudio().then(go).catch(()=>{np.textContent=''}); /* tries to start the moment the page loads; browsers often need one tap first */
+setInterval(()=>{if(!started||paused)return;if(SONG.src){if(au.paused)au.play().catch(()=>{})}else if(ytReady&&!ytErr){const st=yt.getPlayerState();if(st===2||st===5||st===-1)yt.playVideo()}},1500); /* if the song stops by itself, start it again */
 </script>
 </body></html>
