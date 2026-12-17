@@ -74,13 +74,12 @@
 
   .music-prompt{
     position:absolute;top:34px;right:20px;z-index:8;
-    border:1px solid rgba(255,174,205,.48);border-radius:999px;
-    padding:7px 11px;background:rgba(12,6,10,.62);color:#ffeaf2;
+    border:1px solid rgba(255,174,205,.58);border-radius:999px;
+    padding:8px 12px;background:rgba(12,6,10,.82);color:#ffeaf2;
     font:600 10px 'DM Sans',sans-serif;letter-spacing:.02em;
     backdrop-filter:blur(10px);cursor:pointer;
-    opacity:0;pointer-events:none;transition:opacity .3s,background .2s;
+    opacity:1;pointer-events:auto;transition:background .2s,transform .2s;
   }
-  .music-prompt.show{opacity:1;pointer-events:auto}
   .music-prompt:hover{background:rgba(255,128,176,.24)}
 
   .final-story{align-items:center;text-align:center}
@@ -207,16 +206,17 @@
     </section>
   </main>
 <div id="youtube-audio" aria-hidden="true"></div>
+<div id="youtube-audio" aria-hidden="true"
+     style="position:fixed;width:200px;height:200px;left:-220px;bottom:0;opacity:.01;pointer-events:none"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 let songPlayer = null;
 let songStarted = false;
-let promptTimer = null;
 
 function onYouTubeIframeAPIReady(){
   songPlayer = new YT.Player('youtube-audio', {
-    height: '1',
-    width: '1',
+    height: '200',
+    width: '200',
     videoId: 'cQq6iLF66Gc',
     playerVars: {
       autoplay: 1,
@@ -225,22 +225,32 @@ function onYouTubeIframeAPIReady(){
       playsinline: 1,
       start: 10,
       end: 123,
-      rel: 0
+      rel: 0,
+      enablejsapi: 1
     },
     events: {
       onReady: function(event){
+        event.target.mute();
         event.target.seekTo(10, true);
         event.target.playVideo();
-        promptTimer = setTimeout(function(){
-          if(!songStarted) document.getElementById('musicPrompt').classList.add('show');
-        }, 1800);
       },
       onStateChange: function(event){
         if(event.data === YT.PlayerState.PLAYING){
           songStarted = true;
-          document.getElementById('musicPrompt').classList.remove('show');
-          clearTimeout(promptTimer);
+          document.getElementById('musicPrompt').textContent = '♫ Song playing';
+          document.getElementById('musicPrompt').classList.add('show');
         }
+        if(event.data === YT.PlayerState.ENDED){
+          document.getElementById('musicPrompt').textContent = '♫ Play our song';
+          songStarted = false;
+        }
+      },
+      onError: function(){
+        const button = document.getElementById('musicPrompt');
+        button.textContent = '♫ Open song on YouTube';
+        button.onclick = function(){
+          window.open('https://www.youtube.com/watch?v=cQq6iLF66Gc&t=10s','_blank','noopener');
+        };
       }
     }
   });
@@ -404,17 +414,19 @@ function tick(now){
 }
 document.getElementById('musicPrompt').addEventListener('click',()=>{
   if(songPlayer && songPlayer.seekTo){
-    songPlayer.seekTo(10, true);
-    songPlayer.playVideo();
+    if(songStarted && songPlayer.unMute){
+      songPlayer.unMute();
+      document.getElementById('musicPrompt').textContent = '♫ Song playing';
+    }else{
+      songPlayer.seekTo(10, true);
+      songPlayer.unMute();
+      songPlayer.playVideo();
+    }
+  }else{
+    window.open('https://www.youtube.com/watch?v=cQq6iLF66Gc&t=10s','_blank','noopener');
   }
 });
-replayBtn.addEventListener('click',()=>{
-  if(songPlayer && songPlayer.seekTo){
-    songPlayer.seekTo(10, true);
-    songPlayer.playVideo();
-  }
-  showStory(0);
-});
+replayBtn.addEventListener('click',()=>showStory(0));
 showStory(0);
 </script>
 </body>
